@@ -47,7 +47,7 @@ void loop() {
 }
 ```
 
-You chain functions separated by dots: everything you don't specify takes a default value. All the possibilities are listed in section [5. The LedAnimation library](#5-the-ledanimation-library).
+You chain functions separated by dots: everything you don't specify takes a default value. All the possibilities are listed in section [5. The LedAnimation library](#5-the-ledanimation-library), including how to [go smoothly from one animation to another](#56-going-smoothly-from-one-animation-to-another) and [test one part of a long animation](#57-testing-one-part-of-the-animation) without waiting for the beginning.
 
 The rest of this document explains how all of this works. The old "everything in one file" versions are still available in [code/tldr_code](code/tldr_code/tldr_code.ino) and [code/tldr_code_chatoiement](code/tldr_code_chatoiement/tldr_code_chatoiement.ino).
 
@@ -82,9 +82,11 @@ The rest of this document explains how all of this works. The old "everything in
 	* 5.3. [The animations](#53-the-animations)
 	* 5.4. [The settings](#54-the-settings)
 	* 5.5. [Choosing the LEDs](#55-choosing-the-leds)
-	* 5.6. [Writing your own animation](#56-writing-your-own-animation)
-	* 5.7. [Pitfalls to avoid](#57-pitfalls-to-avoid)
-	* 5.8. [Differences with the code from sections 3 and 4](#58-differences-with-the-code-from-sections-3-and-4)
+	* 5.6. [Going smoothly from one animation to another](#56-going-smoothly-from-one-animation-to-another)
+	* 5.7. [Testing one part of the animation](#57-testing-one-part-of-the-animation)
+	* 5.8. [Writing your own animation](#58-writing-your-own-animation)
+	* 5.9. [Pitfalls to avoid](#59-pitfalls-to-avoid)
+	* 5.10. [Differences with the code from sections 3 and 4](#510-differences-with-the-code-from-sections-3-and-4)
 
 <!-- vscode-markdown-toc-config
 	numbering=true
@@ -1196,6 +1198,7 @@ The examples are then available in the menu *File* -> *Examples* -> *LedAnimatio
 | [07_sunrise](examples/07_sunrise/07_sunrise.ino) | a transition LED by LED |
 | [08_deux_anneaux](examples/08_deux_anneaux/08_deux_anneaux.ino) | synchronizing two rings |
 | [09_animation_perso](examples/09_animation_perso/09_animation_perso.ino) | writing your own animations and making them adjustable |
+| [10_fondu_enchaine](examples/10_fondu_enchaine/10_fondu_enchaine.ino) | cross-fading from the shimmering to another animation, starting the timeline at the instant of your choice |
 
 [**^ Home**](#contents)
 
@@ -1211,6 +1214,8 @@ The examples are then available in the menu *File* -> *Examples* -> *LedAnimatio
 
 For several rings, add a line `LedRing ring2(16, 9);`, a `ring2.begin();` and a `ring2.show();`: all rings share the same timeline.
 
+To start the animation somewhere other than the beginning while testing: `timeline_goto(8000);` in *setup()*, see [5.7](#57-testing-one-part-of-the-animation).
+
 [**^ Home**](#contents)
 
 ###  5.3. <a name='Theanimations'></a>The animations
@@ -1222,7 +1227,7 @@ For several rings, add a line `LedRing ring2(16, 9);`, a `ring2.begin();` and a 
 | `sunrise(color1, color2)` | goes from one color to another LED by LED, starting from LED 0 and going around the ring on both sides at once | |
 | `animation_radiale()` | a rotating hue gradient | `.hue(100, 235)` `.turns(8)` |
 | `chatoiement()` | shimmering: brightness and hue of each LED undulate thanks to noise | `.hue(160, 270)` `.hueTo()` `.speed(1)` |
-| `play(function)` | your own animation, see [5.6](#56-writing-your-own-animation) | all |
+| `play(function)` | your own animation, see [5.8](#58-writing-your-own-animation) | all |
 
 The values in parentheses in the last column are the default values.
 
@@ -1239,7 +1244,8 @@ These settings work with every animation:
 | `.ease(dynamic)` | LIN, SIN_IN_OUT, SIN_IN, SIN_OUT, CIRC_IN_OUT, CIRC_IN, CIRC_OUT, EXPO_IN_OUT, EXPO_IN, EXPO_OUT (see https://easings.net/) | LIN |
 | `.leds(...)` | only use some of the LEDs, see [5.5](#55-choosing-the-leds) | all |
 | `.value(start, end)` | overall brightness at the start and at the end, between 0 and 255, to fade any animation in or out | 255, 255 |
-| `.dithering(true)` | smooths very slow changes: each LED changes level at a different moment from its neighbours (see [5.7](#57-pitfalls-to-avoid)) | `false` |
+| `.opacity(start, end)` | opacity at the start and at the end, between 0 (invisible) and 255 (covers everything), to cross-fade with the animation written above it in the program | 255, 255 |
+| `.dithering(true)` | smooths very slow changes: each LED changes level at a different moment from its neighbours (see [5.9](#59-pitfalls-to-avoid)) | `false` |
 
 These are only used by some animations (see the previous table) and by your own:
 
@@ -1263,6 +1269,8 @@ ring1.chatoiement().from(3000).hueTo(0, 60).speed(2);          // then changes h
 ```
 
 Between two animations, if there is a "gap" in time, the LEDs keep their last color. If two animations play at the same time on the same LEDs, the last one written in the program wins.
+
+Unless it is given an opacity with `.opacity()`: it is then mixed with the one written above it, which lets you go smoothly from one animation to another, see [5.6](#56-going-smoothly-from-one-animation-to-another).
 
 [**^ Home**](#contents)
 
@@ -1300,7 +1308,92 @@ A list of numbers can only contain numbers between 0 and 255.
 
 [**^ Home**](#contents)
 
-###  5.6. <a name='Writingyourownanimation'></a>Writing your own animation
+###  5.6. <a name='Goingsmoothlyfromoneanimationtoanother'></a>Going smoothly from one animation to another
+
+When one animation ends and another begins, the change is instant. This is rarely a problem between two color transitions (the second starts from the color the first one ended on), but it shows when you go from the shimmering (*chatoiement*) to a rotating gradient or a fixed color: the picture jumps.
+
+The `.opacity(start, end)` setting makes a *cross-fade*: for a few seconds both animations play at the same time, and one gradually fades away to reveal the other.
+
+- `.opacity(255, 0)`: the animation is fully visible at the start, invisible at the end. It fades away.
+- `.opacity(0, 255)`: the opposite. It appears.
+
+An animation with an opacity is mixed with what is already displayed on the LEDs, that is with the animation written **above it in the program**. So you always write two lines: first the animation underneath, then the one on top with `.opacity()`.
+
+```c
+void loop() {
+  timeline(18000);
+
+  // from 0 to 6 seconds: the shimmering alone
+  ring1.chatoiement().to(6000);
+
+  // from 6 to 9 seconds: cross-fade from the shimmering to the rotating gradient
+  ring1.animation_radiale().from(6000).to(15000);             // underneath: the gradient starts, it lasts until 15 seconds
+  ring1.chatoiement().from(6000).to(9000).opacity(255, 0);    // on top: the shimmering fades away in 3 seconds
+
+  // from 9 to 12 seconds: the gradient alone (the animation_radiale() line carries on)
+
+  // from 12 to 15 seconds: cross-fade from the gradient to the shimmering
+  ring1.chatoiement().from(12000).to(15000).opacity(0, 255);  // on top: the shimmering comes back in 3 seconds
+
+  // from 15 to 18 seconds: the shimmering alone
+  ring1.chatoiement().from(15000);
+
+  ring1.show();
+}
+```
+
+To remember:
+
+- **there must always be an animation underneath**, written before, and active for the whole fade. Without it, the animation is mixed with its own previous frame and the fade is much too fast.
+- **put the shimmering on top** and the other animation underneath. The shimmering has no beginning and no end: it can be split over several lines (alone, then fading) without it showing. A rotating gradient, a transition or a sunrise start again from the beginning on each new line: it is better to write them as a single line that covers the fade and what follows, like `animation_radiale()` in the example.
+- `.opacity()` works with every animation, including your own, and combines with the other settings: `.ease(SIN_IN_OUT)` for a fade that starts and ends gently, `.leds(FIRST_HALF)` to fade only part of the ring.
+- **do not confuse it with `.value()`**: `.value(255, 0)` fades the animation to black, `.opacity(255, 0)` makes it transparent and shows the one underneath.
+
+The example [10_fondu_enchaine](examples/10_fondu_enchaine/10_fondu_enchaine.ino) follows the same principle and adds a cross-fade to a fixed color.
+
+[**^ Home**](#contents)
+
+###  5.7. <a name='Testingonepartoftheanimation'></a>Testing one part of the animation
+
+With a one-minute animation, waiting 50 seconds after each upload to check the end quickly becomes tedious. Two functions move the *playhead*, that is the instant of the timeline currently being played:
+
+| function | effect |
+|---|---|
+| `timeline_goto(50000);` | puts the playhead at 50 seconds. The animation then carries on normally from there, and starts again at 0 when it reaches the end of the timeline |
+| `timeline_reset();` | brings the playhead back to 0: the same as `timeline_goto(0);` |
+
+To test, write `timeline_goto()` in *setup()*:
+
+```c
+void setup() {
+  ring1.begin();
+  timeline_goto(50000);  // for testing: we start at 50 seconds
+}
+```
+
+On upload, and each time the board's *reset* button is pressed, the animation then starts at 50 seconds. Once you are done testing, delete the line (or put `//` in front of it) so that the animation starts from the beginning again.
+
+These functions can also trigger the animation from a button or a sensor. In *loop()* they must always be inside an `if`: written as is, they would be called on every pass and the playhead would stay stuck at the same instant.
+
+```c
+void setup() {
+  ring1.begin();
+  pinMode(2, INPUT_PULLUP);  // a button between pin 2 and GND
+}
+
+void loop() {
+  timeline(60000);
+  if (digitalRead(2) == LOW) timeline_reset();  // button pressed: start again from the beginning
+  // ... your animations
+  ring1.show();
+}
+```
+
+All rings share the same timeline, so they are all moved together. The shimmering does not depend on the playhead: its motion simply carries on from where it was.
+
+[**^ Home**](#contents)
+
+###  5.8. <a name='Writingyourownanimation'></a>Writing your own animation
 
 An animation is a simple function that gives a color to the LEDs. You can write your own directly in your program (above *setup()*), without touching the library:
 
@@ -1334,7 +1427,7 @@ An animation is always written in the form `void name(Anim &a) { ... }`. In the 
 
 A color is written either with a *Vec3* (red, green, blue), or with `hsv(hue, saturation, brightness)`: hue from 0 to 360, saturation and brightness from 0 to 255.
 
-The settings `.from()` `.to()` `.ease()` `.leds()` and `.value()` are applied automatically: there is nothing to write in the function for them to work. The other settings are used to pass values to your function, to make it adjustable without modifying it:
+The settings `.from()` `.to()` `.ease()` `.leds()` `.value()` and `.opacity()` are applied automatically: there is nothing to write in the function for them to work. The other settings are used to pass values to your function, to make it adjustable without modifying it:
 
 | setting | in the function |
 |---|---|
@@ -1366,17 +1459,19 @@ The example [09_animation_perso](examples/09_animation_perso/09_animation_perso.
 
 [**^ Home**](#contents)
 
-###  5.7. <a name='Pitfallstoavoid'></a>Pitfalls to avoid
+###  5.9. <a name='Pitfallstoavoid'></a>Pitfalls to avoid
 
 - **Times are written in milliseconds, directly.** `.to(2.5)` does not mean 2.5 seconds but 2 milliseconds: write `.to(2500)`. And write `timeline(60000)` rather than `timeline(60 * 1000)`: on an arduino uno board this calculation exceeds the largest possible integer and the animation will not play.
 - **One line = one animation.** Do not store an animation in a variable (`Anim a = ring1.transition(...)`): it plays at the end of its line, at the semicolon.
 - **`(Anim &a)` with the "&"** when you write your own animation. Without it, the program may upload without error on an uno board but the animation will not work.
 - **Do not mix with the code from sections 3 and 4.** A program that contains `#include <LedAnimation.h>` must not also contain the *Vec3* structure, the *LIN*, *SIN_IN* ... variables or the old functions `transition(LIN, &ring1, NUMPIXELS, ...)`: compilation would fail.
 - **`ring1.show()` at the end of *loop()***: without it nothing lights up.
+- **`.opacity()` needs an animation underneath**, written before it and active at the same time (see [5.6](#56-going-smoothly-from-one-animation-to-another)).
+- **`timeline_goto()` in *loop()* must be inside an `if`**, otherwise the animation stays frozen (see [5.7](#57-testing-one-part-of-the-animation)). And remember to remove it from *setup()* after testing.
 
 [**^ Home**](#contents)
 
-###  5.8. <a name='Differenceswiththecodefromsections3and4'></a>Differences with the code from sections 3 and 4
+###  5.10. <a name='Differenceswiththecodefromsections3and4'></a>Differences with the code from sections 3 and 4
 
 If you are adapting an old program:
 
