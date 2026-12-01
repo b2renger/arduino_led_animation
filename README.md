@@ -1195,6 +1195,7 @@ Les exemples sont alors disponibles dans le menu *Fichier* -> *Exemples* -> *Led
 | [07_sunrise](examples/07_sunrise/07_sunrise.ino) | une transition led par led |
 | [08_deux_anneaux](examples/08_deux_anneaux/08_deux_anneaux.ino) | synchroniser deux anneaux |
 | [09_animation_perso](examples/09_animation_perso/09_animation_perso.ino) | écrire ses propres animations et les rendre réglables |
+| [10_fondu_enchaine](examples/10_fondu_enchaine/10_fondu_enchaine.ino) | passer en douceur du chatoiement à une autre animation, commencer la timeline à l'instant de son choix |
 
 [**^ Home**](#contenu)
 
@@ -1209,6 +1210,22 @@ Les exemples sont alors disponibles dans le menu *Fichier* -> *Exemples* -> *Led
 - `ring1.show();` à la fin du *loop()*
 
 Pour plusieurs anneaux, on ajoute une ligne `LedRing ring2(16, 9);`, un `ring2.begin();` et un `ring2.show();` : tous les anneaux partagent la même timeline.
+
+Pour tester une partie d'une longue animation sans attendre tout ce qui précède, on peut déplacer la tête de lecture :
+
+| fonction | effet |
+|---|---|
+| `timeline_goto(8000);` | place la tête de lecture à 8 secondes ; l'animation continue ensuite normalement à partir de là |
+| `timeline_reset();` | recommence la timeline à 0 : la même chose que `timeline_goto(0);` |
+
+```c
+void setup() {
+  ring1.begin();
+  timeline_goto(8000);  // au téléversement, et à chaque appui sur le bouton reset de la carte, on commence à 8 secondes
+}
+```
+
+Ces fonctions s'écrivent dans le *setup()*, ou dans le *loop()* quand il se passe quelque chose (`if (digitalRead(2) == LOW) timeline_reset();` pour un bouton). Ecrites telles quelles dans le *loop()*, elles seraient appelées à chaque tour et la tête de lecture resterait bloquée. Pensez à retirer `timeline_goto()` du *setup()* une fois les tests terminés.
 
 [**^ Home**](#contenu)
 
@@ -1238,6 +1255,7 @@ Ces réglages fonctionnent avec toutes les animations :
 | `.ease(dynamique)` | LIN, SIN_IN_OUT, SIN_IN, SIN_OUT, CIRC_IN_OUT, CIRC_IN, CIRC_OUT, EXPO_IN_OUT, EXPO_IN, EXPO_OUT (cf. https://easings.net/) | LIN |
 | `.leds(...)` | n'utiliser qu'une partie des leds, cf. [5.5](#55-choisir-les-leds) | toutes |
 | `.value(debut, fin)` | la luminosité générale au début et à la fin, entre 0 et 255, pour allumer ou éteindre progressivement n'importe quelle animation | 255, 255 |
+| `.opacity(debut, fin)` | l'opacité au début et à la fin, entre 0 (invisible) et 255 (recouvre tout), pour un fondu enchaîné avec l'animation écrite au-dessus dans le programme | 255, 255 |
 | `.dithering(true)` | adoucit les variations très lentes : chaque led change de niveau à un moment différent de ses voisines (cf. [5.7](#57-les-pièges-à-éviter)) | `false` |
 
 Ceux-ci ne sont utilisés que par certaines animations (cf. le tableau précédent) et par les vôtres :
@@ -1262,6 +1280,18 @@ ring1.chatoiement().from(3000).hueTo(0, 60).speed(2);          // puis change de
 ```
 
 Entre deux animations, s'il y a un "trou" dans le temps, les leds gardent leur dernière couleur. Si deux animations se jouent en même temps sur les mêmes leds, c'est la dernière écrite dans le programme qui gagne.
+
+Sauf si on lui donne une opacité : elle se mélange alors avec celle écrite au-dessus d'elle. C'est ce qui permet de passer en douceur d'une animation à une autre (un *fondu enchaîné*), en les superposant pendant quelques secondes :
+
+```c
+ring1.chatoiement().to(6000);                              // le chatoiement seul
+ring1.animation_radiale().from(6000).to(15000);            // dessous : le dégradé qui tourne commence
+ring1.chatoiement().from(6000).to(9000).opacity(255, 0);   // dessus : le chatoiement s'efface en 3 secondes
+```
+
+- l'animation du dessous s'écrit en premier, et doit durer pendant tout le fondu. Sans elle, l'animation se mélange avec sa propre image précédente et le fondu est beaucoup trop rapide.
+- placez le chatoiement au-dessus et l'autre animation en dessous : le chatoiement peut être coupé en plusieurs lignes sans que cela se voie, alors qu'un dégradé qui tourne ou une transition recommencent au début à chaque nouvelle ligne. Pour revenir au chatoiement : `.opacity(0, 255)`.
+- `.value()` éteint une animation vers le noir, `.opacity()` la rend transparente pour laisser voir celle du dessous.
 
 [**^ Home**](#contenu)
 
@@ -1333,7 +1363,7 @@ Une animation s'écrit toujours sous la forme `void nom(Anim &a) { ... }`. Dans 
 
 Une couleur s'écrit soit avec un *Vec3* (rouge, vert, bleu), soit avec `hsv(teinte, saturation, luminosité)` : teinte de 0 à 360, saturation et luminosité de 0 à 255.
 
-Les réglages `.from()` `.to()` `.ease()` `.leds()` et `.value()` sont appliqués automatiquement : il n'y a rien à écrire dans la fonction pour qu'ils fonctionnent. Les autres réglages servent à transmettre des valeurs à votre fonction, pour la rendre réglable sans la modifier :
+Les réglages `.from()` `.to()` `.ease()` `.leds()` `.value()` et `.opacity()` sont appliqués automatiquement : il n'y a rien à écrire dans la fonction pour qu'ils fonctionnent. Les autres réglages servent à transmettre des valeurs à votre fonction, pour la rendre réglable sans la modifier :
 
 | réglage | dans la fonction |
 |---|---|

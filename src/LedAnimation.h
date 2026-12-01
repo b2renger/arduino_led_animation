@@ -74,6 +74,14 @@ inline uint8_t ledLevel(float valeur, float seuil) {
   return (uint8_t)(v * v * sqrt(v) * 255 + seuil);
 }
 
+// Le même calcul pour un fondu : le niveau obtenu est mélangé avec "dessous", le
+// niveau que la led a déjà. alpha = 0 garde "dessous", alpha = 1 le remplace.
+inline uint8_t ledLevel(float valeur, float seuil, uint8_t dessous, float alpha) {
+  float v = constrain(valeur, 0, 255) / 255.;
+  float niveau = v * v * sqrt(v) * 255;
+  return (uint8_t)(dessous + (niveau - dessous) * alpha + seuil);
+}
+
 // un mélange de deux couleurs : k = 0 donne "debut", k = 1 donne "fin"
 inline Vec3 mixColors(Vec3 debut, Vec3 fin, float k) {
   return Vec3(debut.c1 + (fin.c1 - debut.c1) * k, debut.c2 + (fin.c2 - debut.c2) * k, debut.c3 + (fin.c3 - debut.c3) * k);
@@ -84,7 +92,8 @@ inline Vec3 mixColors(Vec3 debut, Vec3 fin, float k) {
 
 struct LedClock {
   unsigned long total = 5000;  // durée de la boucle
-  unsigned long now = 0;       // temps actuel dans la boucle
+  unsigned long now = 0;       // temps actuel dans la boucle : la "tête de lecture"
+  unsigned long origin = 0;    // la valeur de millis() quand la tête de lecture était à 0
 };
 inline LedClock &ledClock() {
   static LedClock c;
@@ -94,7 +103,24 @@ inline LedClock &ledClock() {
 // à appeler au début du loop() : l'animation boucle toutes les "totalTime" millisecondes
 inline void timeline(unsigned long totalTime) {
   if (totalTime > 0) ledClock().total = totalTime;
-  ledClock().now = millis() % ledClock().total;
+  ledClock().now = (millis() - ledClock().origin) % ledClock().total;
+}
+
+// Placer la tête de lecture à un instant précis de la timeline, en millisecondes.
+// L'animation continue ensuite normalement à partir de cet instant.
+//   timeline_goto(8000);   dans le setup() : au démarrage (ou après un appui sur le
+//                          bouton reset de la carte) on commence à 8 secondes, pour
+//                          tester la suite sans attendre le début de l'animation
+// On peut aussi l'appeler dans le loop() quand il se passe quelque chose (un bouton,
+// un capteur ...), mais pas à chaque tour : la tête de lecture resterait bloquée.
+inline void timeline_goto(unsigned long instant) {
+  ledClock().origin = millis() - instant;
+  ledClock().now = instant % ledClock().total;
+}
+
+// Recommencer la timeline au début : la même chose que timeline_goto(0)
+inline void timeline_reset() {
+  timeline_goto(0);
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -235,6 +261,7 @@ public:
   float hue1 = 0, hue2 = 360;        // .hue()
   float hueTo1 = 0, hueTo2 = 360;    // .hueTo()
   float value1 = 255, value2 = 255;  // .value()
+  float opacity1 = 255, opacity2 = 255;  // .opacity()
   float nTurns = 8;                  // .turns()
   float speedK = 1;                  // .speed()
 
@@ -246,14 +273,24 @@ public:
   Vec3 mix(Vec3 debut, Vec3 fin) {
     return mixColors(debut, fin, t);
   }
-  // donner une couleur à une led : la sélection .leds(), la luminosité .value()
-  // et la correction gamma sont appliquées ici
+  // donner une couleur à une led : la sélection .leds(), la luminosité .value(),
+  // l'opacité .opacity() et la correction gamma sont appliquées ici
   void pixel(int i, Vec3 color) {
     if (!selected(i)) return;
+    if (alpha <= 0) return;  // complètement transparente : la led garde sa couleur
     // le seuil d'arrondi de cette led : différent pour chaque led (0, 0.62, 0.23,
     // 0.85 ...) avec le dithering, 0.5 pour toutes sinon
     float seuil = dither ? (uint8_t)(i * 158u) / 256. : 0.5;
-    strip.setPixelColor(i, Adafruit_NeoPixel::Color(ledLevel(color.c1 * dim, seuil), ledLevel(color.c2 * dim, seuil), ledLevel(color.c3 * dim, seuil)));
+    if (alpha >= 1) {
+      strip.setPixelColor(i, Adafruit_NeoPixel::Color(ledLevel(color.c1 * dim, seuil), ledLevel(color.c2 * dim, seuil), ledLevel(color.c3 * dim, seuil)));
+      return;
+    }
+    // un fondu : on mélange avec la couleur que la led a déjà
+    uint32_t dessous = strip.getPixelColor(i);
+    strip.setPixelColor(i, Adafruit_NeoPixel::Color(
+                             ledLevel(color.c1 * dim, seuil, (dessous >> 16) & 255, alpha),
+                             ledLevel(color.c2 * dim, seuil, (dessous >> 8) & 255, alpha),
+                             ledLevel(color.c3 * dim, seuil, dessous & 255, alpha)));
   }
   // la même chose avec une couleur déjà "emballée" (Color(), ColorHSV() ...)
   void pixel(int i, uint32_t color) {
@@ -340,6 +377,18 @@ public:
     value2 = fin;
     return *this;
   }
+  // L'opacité au début et à la fin, entre 0 et 255 (par défaut : 255), pour un
+  // fondu enchaîné : à 0 l'animation est invisible, à 255 elle recouvre tout, entre
+  // les deux elle se mélange avec ce qui est déjà affiché sur les leds.
+  // Il faut donc une autre animation "en dessous" : écrite plus haut dans le
+  // programme, et active pendant la même période.
+  //   ring1.animation_radiale().from(8000).to(16000);             dessous
+  //   ring1.chatoiement().from(8000).to(11000).opacity(255, 0);   dessus : il s'efface
+  Anim &opacity(float debut, float fin) {
+    opacity1 = debut;
+    opacity2 = fin;
+    return *this;
+  }
   // le nombre de tours pendant l'animation (par défaut : 8, négatif = dans l'autre sens)
   Anim &turns(float k) {
     nTurns = k;
@@ -377,6 +426,7 @@ public:
       hueTo2 = hue2;
     }
     dim = constrain(mix(value1, value2) / 255., 0, 1);
+    alpha = constrain(mix(opacity1, opacity2) / 255., 0, 1);
     fx(*this);
   }
 
@@ -389,6 +439,7 @@ private:
   int first = 0, last;
   uint8_t list[32];
   float dim = 1;
+  float alpha = 1;
   bool dither;
   Effect fx;
 };

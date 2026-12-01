@@ -1196,6 +1196,7 @@ The examples are then available in the menu *File* -> *Examples* -> *LedAnimatio
 | [07_sunrise](examples/07_sunrise/07_sunrise.ino) | a transition LED by LED |
 | [08_deux_anneaux](examples/08_deux_anneaux/08_deux_anneaux.ino) | synchronizing two rings |
 | [09_animation_perso](examples/09_animation_perso/09_animation_perso.ino) | writing your own animations and making them adjustable |
+| [10_fondu_enchaine](examples/10_fondu_enchaine/10_fondu_enchaine.ino) | cross-fading from the shimmering to another animation, starting the timeline at the instant of your choice |
 
 [**^ Home**](#contents)
 
@@ -1210,6 +1211,22 @@ The examples are then available in the menu *File* -> *Examples* -> *LedAnimatio
 - `ring1.show();` at the end of *loop()*
 
 For several rings, add a line `LedRing ring2(16, 9);`, a `ring2.begin();` and a `ring2.show();`: all rings share the same timeline.
+
+To test one part of a long animation without waiting for everything that comes before it, you can move the playhead:
+
+| function | effect |
+|---|---|
+| `timeline_goto(8000);` | puts the playhead at 8 seconds; the animation then carries on normally from there |
+| `timeline_reset();` | restarts the timeline at 0: the same as `timeline_goto(0);` |
+
+```c
+void setup() {
+  ring1.begin();
+  timeline_goto(8000);  // on upload, and each time the board's reset button is pressed, we start at 8 seconds
+}
+```
+
+These functions go in *setup()*, or in *loop()* when something happens (`if (digitalRead(2) == LOW) timeline_reset();` for a button). Written as is in *loop()*, they would be called on every pass and the playhead would stay stuck. Remember to remove `timeline_goto()` from *setup()* once you are done testing.
 
 [**^ Home**](#contents)
 
@@ -1239,6 +1256,7 @@ These settings work with every animation:
 | `.ease(dynamic)` | LIN, SIN_IN_OUT, SIN_IN, SIN_OUT, CIRC_IN_OUT, CIRC_IN, CIRC_OUT, EXPO_IN_OUT, EXPO_IN, EXPO_OUT (see https://easings.net/) | LIN |
 | `.leds(...)` | only use some of the LEDs, see [5.5](#55-choosing-the-leds) | all |
 | `.value(start, end)` | overall brightness at the start and at the end, between 0 and 255, to fade any animation in or out | 255, 255 |
+| `.opacity(start, end)` | opacity at the start and at the end, between 0 (invisible) and 255 (covers everything), to cross-fade with the animation written above it in the program | 255, 255 |
 | `.dithering(true)` | smooths very slow changes: each LED changes level at a different moment from its neighbours (see [5.7](#57-pitfalls-to-avoid)) | `false` |
 
 These are only used by some animations (see the previous table) and by your own:
@@ -1263,6 +1281,18 @@ ring1.chatoiement().from(3000).hueTo(0, 60).speed(2);          // then changes h
 ```
 
 Between two animations, if there is a "gap" in time, the LEDs keep their last color. If two animations play at the same time on the same LEDs, the last one written in the program wins.
+
+Unless it is given an opacity: it is then mixed with the one written above it. This is how you go smoothly from one animation to another (a *cross-fade*), by overlapping them for a few seconds:
+
+```c
+ring1.chatoiement().to(6000);                              // the shimmering alone
+ring1.animation_radiale().from(6000).to(15000);            // underneath: the rotating gradient starts
+ring1.chatoiement().from(6000).to(9000).opacity(255, 0);   // on top: the shimmering fades away in 3 seconds
+```
+
+- the animation underneath is written first, and must last for the whole fade. Without it, the animation is mixed with its own previous frame and the fade is much too fast.
+- put the shimmering on top and the other animation underneath: the shimmering can be split over several lines without it showing, whereas a rotating gradient or a transition starts again from the beginning on each new line. To come back to the shimmering: `.opacity(0, 255)`.
+- `.value()` fades an animation to black, `.opacity()` makes it transparent to show the one underneath.
 
 [**^ Home**](#contents)
 
@@ -1334,7 +1364,7 @@ An animation is always written in the form `void name(Anim &a) { ... }`. In the 
 
 A color is written either with a *Vec3* (red, green, blue), or with `hsv(hue, saturation, brightness)`: hue from 0 to 360, saturation and brightness from 0 to 255.
 
-The settings `.from()` `.to()` `.ease()` `.leds()` and `.value()` are applied automatically: there is nothing to write in the function for them to work. The other settings are used to pass values to your function, to make it adjustable without modifying it:
+The settings `.from()` `.to()` `.ease()` `.leds()` `.value()` and `.opacity()` are applied automatically: there is nothing to write in the function for them to work. The other settings are used to pass values to your function, to make it adjustable without modifying it:
 
 | setting | in the function |
 |---|---|
