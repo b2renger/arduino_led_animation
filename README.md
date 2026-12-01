@@ -48,7 +48,7 @@ void loop() {
 }
 ```
 
-On enchaîne des fonctions séparées par des points : tout ce que vous ne précisez pas prend une valeur par défaut. Toutes les possibilités sont listées dans la partie [5. La bibliothèque LedAnimation](#5-la-bibliothèque-ledanimation).
+On enchaîne des fonctions séparées par des points : tout ce que vous ne précisez pas prend une valeur par défaut. Toutes les possibilités sont listées dans la partie [5. La bibliothèque LedAnimation](#5-la-bibliothèque-ledanimation), y compris comment [passer en douceur d'une animation à une autre](#56-passer-en-douceur-dune-animation-à-une-autre) et [tester une partie d'une longue animation](#57-tester-une-partie-de-lanimation) sans attendre le début.
 
 Le reste de ce document explique comment tout cela fonctionne. Les anciennes versions "tout dans un seul fichier" sont toujours disponibles dans [code/tldr_code](code/tldr_code/tldr_code.ino) et [code/tldr_code_chatoiement](code/tldr_code_chatoiement/tldr_code_chatoiement.ino).
 
@@ -83,9 +83,11 @@ Le reste de ce document explique comment tout cela fonctionne. Les anciennes ver
 	* 5.3. [Les animations](#53-les-animations)
 	* 5.4. [Les réglages](#54-les-réglages)
 	* 5.5. [Choisir les leds](#55-choisir-les-leds)
-	* 5.6. [Ecrire sa propre animation](#56-ecrire-sa-propre-animation)
-	* 5.7. [Les pièges à éviter](#57-les-pièges-à-éviter)
-	* 5.8. [Différences avec le code des parties 3 et 4](#58-différences-avec-le-code-des-parties-3-et-4)
+	* 5.6. [Passer en douceur d'une animation à une autre](#56-passer-en-douceur-dune-animation-à-une-autre)
+	* 5.7. [Tester une partie de l'animation](#57-tester-une-partie-de-lanimation)
+	* 5.8. [Ecrire sa propre animation](#58-ecrire-sa-propre-animation)
+	* 5.9. [Les pièges à éviter](#59-les-pièges-à-éviter)
+	* 5.10. [Différences avec le code des parties 3 et 4](#510-différences-avec-le-code-des-parties-3-et-4)
 
 <!-- vscode-markdown-toc-config
 	numbering=true
@@ -1211,21 +1213,7 @@ Les exemples sont alors disponibles dans le menu *Fichier* -> *Exemples* -> *Led
 
 Pour plusieurs anneaux, on ajoute une ligne `LedRing ring2(16, 9);`, un `ring2.begin();` et un `ring2.show();` : tous les anneaux partagent la même timeline.
 
-Pour tester une partie d'une longue animation sans attendre tout ce qui précède, on peut déplacer la tête de lecture :
-
-| fonction | effet |
-|---|---|
-| `timeline_goto(8000);` | place la tête de lecture à 8 secondes ; l'animation continue ensuite normalement à partir de là |
-| `timeline_reset();` | recommence la timeline à 0 : la même chose que `timeline_goto(0);` |
-
-```c
-void setup() {
-  ring1.begin();
-  timeline_goto(8000);  // au téléversement, et à chaque appui sur le bouton reset de la carte, on commence à 8 secondes
-}
-```
-
-Ces fonctions s'écrivent dans le *setup()*, ou dans le *loop()* quand il se passe quelque chose (`if (digitalRead(2) == LOW) timeline_reset();` pour un bouton). Ecrites telles quelles dans le *loop()*, elles seraient appelées à chaque tour et la tête de lecture resterait bloquée. Pensez à retirer `timeline_goto()` du *setup()* une fois les tests terminés.
+Pour commencer l'animation ailleurs qu'au début pendant vos tests : `timeline_goto(8000);` dans le *setup()*, cf. [5.7](#57-tester-une-partie-de-lanimation).
 
 [**^ Home**](#contenu)
 
@@ -1238,7 +1226,7 @@ Ces fonctions s'écrivent dans le *setup()*, ou dans le *loop()* quand il se pas
 | `sunrise(couleur1, couleur2)` | passe d'une couleur à une autre led par led, en partant de la led 0 et en faisant le tour de l'anneau des deux côtés à la fois | |
 | `animation_radiale()` | un dégradé de teintes qui tourne | `.hue(100, 235)` `.turns(8)` |
 | `chatoiement()` | luminosité et teinte de chaque led ondulent grâce au noise | `.hue(160, 270)` `.hueTo()` `.speed(1)` |
-| `play(fonction)` | votre propre animation, cf. [5.6](#56-ecrire-sa-propre-animation) | tous |
+| `play(fonction)` | votre propre animation, cf. [5.8](#58-ecrire-sa-propre-animation) | tous |
 
 Les valeurs entre parenthèses dans la dernière colonne sont les valeurs par défaut.
 
@@ -1256,7 +1244,7 @@ Ces réglages fonctionnent avec toutes les animations :
 | `.leds(...)` | n'utiliser qu'une partie des leds, cf. [5.5](#55-choisir-les-leds) | toutes |
 | `.value(debut, fin)` | la luminosité générale au début et à la fin, entre 0 et 255, pour allumer ou éteindre progressivement n'importe quelle animation | 255, 255 |
 | `.opacity(debut, fin)` | l'opacité au début et à la fin, entre 0 (invisible) et 255 (recouvre tout), pour un fondu enchaîné avec l'animation écrite au-dessus dans le programme | 255, 255 |
-| `.dithering(true)` | adoucit les variations très lentes : chaque led change de niveau à un moment différent de ses voisines (cf. [5.7](#57-les-pièges-à-éviter)) | `false` |
+| `.dithering(true)` | adoucit les variations très lentes : chaque led change de niveau à un moment différent de ses voisines (cf. [5.9](#59-les-pièges-à-éviter)) | `false` |
 
 Ceux-ci ne sont utilisés que par certaines animations (cf. le tableau précédent) et par les vôtres :
 
@@ -1281,17 +1269,7 @@ ring1.chatoiement().from(3000).hueTo(0, 60).speed(2);          // puis change de
 
 Entre deux animations, s'il y a un "trou" dans le temps, les leds gardent leur dernière couleur. Si deux animations se jouent en même temps sur les mêmes leds, c'est la dernière écrite dans le programme qui gagne.
 
-Sauf si on lui donne une opacité : elle se mélange alors avec celle écrite au-dessus d'elle. C'est ce qui permet de passer en douceur d'une animation à une autre (un *fondu enchaîné*), en les superposant pendant quelques secondes :
-
-```c
-ring1.chatoiement().to(6000);                              // le chatoiement seul
-ring1.animation_radiale().from(6000).to(15000);            // dessous : le dégradé qui tourne commence
-ring1.chatoiement().from(6000).to(9000).opacity(255, 0);   // dessus : le chatoiement s'efface en 3 secondes
-```
-
-- l'animation du dessous s'écrit en premier, et doit durer pendant tout le fondu. Sans elle, l'animation se mélange avec sa propre image précédente et le fondu est beaucoup trop rapide.
-- placez le chatoiement au-dessus et l'autre animation en dessous : le chatoiement peut être coupé en plusieurs lignes sans que cela se voie, alors qu'un dégradé qui tourne ou une transition recommencent au début à chaque nouvelle ligne. Pour revenir au chatoiement : `.opacity(0, 255)`.
-- `.value()` éteint une animation vers le noir, `.opacity()` la rend transparente pour laisser voir celle du dessous.
+Sauf si on lui donne une opacité avec `.opacity()` : elle se mélange alors avec celle écrite au-dessus d'elle, ce qui permet de passer en douceur d'une animation à une autre, cf. [5.6](#56-passer-en-douceur-dune-animation-à-une-autre).
 
 [**^ Home**](#contenu)
 
@@ -1329,7 +1307,92 @@ Une liste de numéros ne peut contenir que des numéros entre 0 et 255.
 
 [**^ Home**](#contenu)
 
-###  5.6. <a name='Ecriresapropreanimation'></a>Ecrire sa propre animation
+###  5.6. <a name='Passerendouceurduneanimationuneautre'></a>Passer en douceur d'une animation à une autre
+
+Quand une animation se termine et qu'une autre commence, le changement est instantané. C'est rarement un problème entre deux transitions de couleurs (la seconde repart de la couleur d'arrivée de la première), mais cela se voit quand on passe du chatoiement à un dégradé qui tourne ou à une couleur fixe : l'image saute d'un coup.
+
+Le réglage `.opacity(debut, fin)` permet de faire un *fondu enchaîné* : pendant quelques secondes les deux animations se jouent en même temps, et l'une s'efface progressivement pour laisser voir l'autre.
+
+- `.opacity(255, 0)` : l'animation est entièrement visible au début, invisible à la fin. Elle s'efface.
+- `.opacity(0, 255)` : l'inverse. Elle apparaît.
+
+Une animation avec une opacité se mélange avec ce qui est déjà affiché sur les leds, c'est-à-dire avec l'animation écrite **au-dessus d'elle dans le programme**. On écrit donc toujours deux lignes : d'abord l'animation du dessous, puis celle du dessus avec `.opacity()`.
+
+```c
+void loop() {
+  timeline(18000);
+
+  // de 0 à 6 secondes : le chatoiement seul
+  ring1.chatoiement().to(6000);
+
+  // de 6 à 9 secondes : fondu du chatoiement vers le dégradé qui tourne
+  ring1.animation_radiale().from(6000).to(15000);             // dessous : le dégradé commence, il dure jusqu'à 15 secondes
+  ring1.chatoiement().from(6000).to(9000).opacity(255, 0);    // dessus : le chatoiement s'efface en 3 secondes
+
+  // de 9 à 12 secondes : le dégradé seul (la ligne animation_radiale() continue)
+
+  // de 12 à 15 secondes : fondu du dégradé vers le chatoiement
+  ring1.chatoiement().from(12000).to(15000).opacity(0, 255);  // dessus : le chatoiement réapparaît en 3 secondes
+
+  // de 15 à 18 secondes : le chatoiement seul
+  ring1.chatoiement().from(15000);
+
+  ring1.show();
+}
+```
+
+A retenir :
+
+- **il faut toujours une animation en dessous**, écrite avant, et active pendant toute la durée du fondu. Sans elle, l'animation se mélange avec sa propre image précédente et le fondu est beaucoup trop rapide.
+- **mettez le chatoiement au-dessus** et l'autre animation en dessous. Le chatoiement n'a ni début ni fin : on peut le couper en plusieurs lignes (seul, puis en fondu) sans que cela se voie. Un dégradé qui tourne, une transition ou un sunrise recommencent au début à chaque nouvelle ligne : il vaut mieux les écrire en une seule ligne qui couvre le fondu et la suite, comme `animation_radiale()` dans l'exemple.
+- `.opacity()` fonctionne avec toutes les animations, y compris les vôtres, et se combine avec les autres réglages : `.ease(SIN_IN_OUT)` pour un fondu qui démarre et se termine en douceur, `.leds(FIRST_HALF)` pour ne fondre qu'une partie de l'anneau.
+- **ne confondez pas avec `.value()`** : `.value(255, 0)` éteint l'animation vers le noir, `.opacity(255, 0)` la rend transparente et laisse voir celle du dessous.
+
+L'exemple [10_fondu_enchaine](examples/10_fondu_enchaine/10_fondu_enchaine.ino) reprend ce principe et y ajoute un fondu vers une couleur fixe.
+
+[**^ Home**](#contenu)
+
+###  5.7. <a name='Testerunepartiedelanimation'></a>Tester une partie de l'animation
+
+Avec une animation d'une minute, attendre 50 secondes à chaque téléversement pour vérifier la fin devient vite pénible. Deux fonctions déplacent la *tête de lecture*, c'est-à-dire l'instant de la timeline qui est en train d'être joué :
+
+| fonction | effet |
+|---|---|
+| `timeline_goto(50000);` | place la tête de lecture à 50 secondes. L'animation continue ensuite normalement à partir de là, puis reprend à 0 quand elle arrive au bout de la timeline |
+| `timeline_reset();` | ramène la tête de lecture à 0 : c'est la même chose que `timeline_goto(0);` |
+
+Pour tester, on écrit `timeline_goto()` dans le *setup()* :
+
+```c
+void setup() {
+  ring1.begin();
+  timeline_goto(50000);  // pour les tests : on commence à 50 secondes
+}
+```
+
+Au téléversement, et à chaque appui sur le bouton *reset* de la carte, l'animation commence alors à 50 secondes. Une fois les tests terminés, supprimez la ligne (ou mettez `//` devant) pour que l'animation reparte du début.
+
+Ces fonctions servent aussi à déclencher l'animation avec un bouton ou un capteur. Dans le *loop()* elles doivent toujours être dans un `if` : écrites telles quelles, elles seraient appelées à chaque tour et la tête de lecture resterait bloquée au même instant.
+
+```c
+void setup() {
+  ring1.begin();
+  pinMode(2, INPUT_PULLUP);  // un bouton entre la broche 2 et GND
+}
+
+void loop() {
+  timeline(60000);
+  if (digitalRead(2) == LOW) timeline_reset();  // bouton appuyé : on recommence au début
+  // ... vos animations
+  ring1.show();
+}
+```
+
+Tous les anneaux partagent la même timeline : ils sont donc tous déplacés en même temps. Le chatoiement, lui, ne dépend pas de la tête de lecture : son ondulation continue simplement là où elle en était.
+
+[**^ Home**](#contenu)
+
+###  5.8. <a name='Ecriresapropreanimation'></a>Ecrire sa propre animation
 
 Une animation est une simple fonction qui donne une couleur aux leds. Vous pouvez écrire la vôtre directement dans votre programme (au-dessus du *setup()*), sans toucher à la bibliothèque :
 
@@ -1395,17 +1458,19 @@ L'exemple [09_animation_perso](examples/09_animation_perso/09_animation_perso.in
 
 [**^ Home**](#contenu)
 
-###  5.7. <a name='Lespigesviter'></a>Les pièges à éviter
+###  5.9. <a name='Lespigesviter'></a>Les pièges à éviter
 
 - **Les temps s'écrivent en millisecondes, directement.** `.to(2.5)` ne veut pas dire 2,5 secondes mais 2 millisecondes : écrivez `.to(2500)`. Et écrivez `timeline(60000)` plutôt que `timeline(60 * 1000)` : sur une carte arduino uno ce calcul dépasse le plus grand nombre entier possible et l'animation ne se jouera pas.
 - **Une ligne = une animation.** Ne rangez pas une animation dans une variable (`Anim a = ring1.transition(...)`) : elle se joue à la fin de sa ligne, au point-virgule.
 - **`(Anim &a)` avec le "&"** quand vous écrivez votre propre animation. Sans lui, le programme peut se téléverser sans erreur sur une carte uno mais l'animation ne fonctionnera pas.
 - **Ne mélangez pas avec le code des parties 3 et 4.** Un programme qui contient `#include <LedAnimation.h>` ne doit pas contenir aussi la structure *Vec3*, les variables *LIN*, *SIN_IN* ... ou les anciennes fonctions `transition(LIN, &ring1, NUMPIXELS, ...)` : la compilation échouerait.
 - **`ring1.show()` à la fin du *loop()*** : sans lui rien ne s'allume.
+- **`.opacity()` a besoin d'une animation en dessous**, écrite avant elle et active en même temps (cf. [5.6](#56-passer-en-douceur-dune-animation-à-une-autre)).
+- **`timeline_goto()` dans le *loop()* doit être dans un `if`**, sinon l'animation reste figée (cf. [5.7](#57-tester-une-partie-de-lanimation)). Et pensez à l'enlever du *setup()* après vos tests.
 
 [**^ Home**](#contenu)
 
-###  5.8. <a name='Diffrencesaveclecodedesparties3et4'></a>Différences avec le code des parties 3 et 4
+###  5.10. <a name='Diffrencesaveclecodedesparties3et4'></a>Différences avec le code des parties 3 et 4
 
 Si vous adaptez un ancien programme :
 
